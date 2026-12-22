@@ -6,6 +6,11 @@ every page of a 64 GB PC in about 0.13 seconds.
 
 It is one `.exe` for 64-bit Windows 10 and 11. There is nothing to install. It was tested on Windows 11, build 26300.
 
+## Download
+
+Get the zip file from the [latest release](https://github.com/summonlabs/fast-rammap/releases/latest), unpack it and start
+`fast-rammap.exe`. The program is not signed, so Windows names an unknown publisher.
+
 ## Speed
 
 Measured on a Ryzen 7 9800X3D with 64 GB, which is 16,159,750 pages. The time runs from the start of the program until
