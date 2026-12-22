@@ -1,10 +1,12 @@
-# Fast RAMMap
+# <img src="docs/icon.png" width="32" alt=""> Fast RAMMap
 
 Shows how Windows is using physical memory. The window is laid out like
 [RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap) by Mark Russinovich and Bryce Cogswell. It reads
 every page of a 64 GB PC in about 0.13 seconds.
 
 It is one `.exe` for 64-bit Windows 10 and 11. There is nothing to install. It was tested on Windows 11, build 26300.
+
+![The Use Counts tab: memory by use and by list](docs/use-counts.png)
 
 ## Download
 
