@@ -1,0 +1,33 @@
+// The build script passes the version in as MAJOR, MINOR and PATCH.
+#define TEXT_OF(value) #value
+#define TEXT(value) TEXT_OF(value)
+
+1 ICON "app.ico"
+
+// 24 is the type for manifests.
+1 24 "app.manifest"
+
+1 VERSIONINFO
+FILEVERSION MAJOR, MINOR, PATCH, 0
+PRODUCTVERSION MAJOR, MINOR, PATCH, 0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Fast RAMMap"
+            VALUE "FileVersion", TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH)
+            VALUE "InternalName", "fast-rammap"
+            VALUE "LegalCopyright", "Copyright 2026 Summon Software Labs. Apache License 2.0."
+            VALUE "OriginalFilename", "fast-rammap.exe"
+            VALUE "ProductName", "Fast RAMMap"
+            VALUE "ProductVersion", TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

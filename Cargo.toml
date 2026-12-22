@@ -1,0 +1,53 @@
+[package]
+name = "fast-rammap"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Shows how Windows is using physical memory, laid out like Sysinternals RAMMap, in a fraction of a second."
+license = "Apache-2.0"
+publish = false
+
+# Everything is in the library. The program itself needs administrator rights to start, which would
+# get in the way of running tests.
+[[bin]]
+name = "fast-rammap"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+# Without its `frame` feature it needs no other crate. Both of the other two keep it free of unsafe code.
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
+
+[dependencies.windows-sys]
+version = "0.101"
+features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_IO",
+    "Wdk_System_SystemInformation",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
