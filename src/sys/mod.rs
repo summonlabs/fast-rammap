@@ -6,6 +6,7 @@ pub mod dialogs;
 pub mod draw;
 pub mod list;
 pub mod nt;
+mod settings;
 pub mod window;
 
 use std::io;

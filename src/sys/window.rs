@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, COLOR_3DFACE, EndPaint, GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    MonitorFromWindow, PAINTSTRUCT,
+    BeginPaint, COLOR_3DFACE, EndPaint, GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{NMHDR, TCN_SELCHANGE};
@@ -22,17 +22,19 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ACCEL, AppendMenuW, CBN_DROPDOWN, CBN_SELCHANGE, CW_USEDEFAULT, CreateAcceleratorTableW, CreateMenu,
     CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FCONTROL, FSHIFT, FVIRTKEY,
-    GWLP_ID, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect, IDC_ARROW, IsChild, IsDialogMessageW,
-    IsWindowVisible, LoadCursorW, LoadIconW, MF_POPUP, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWDEFAULT, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
-    SetWindowPos, SetWindowTextW, ShowWindow, TranslateAcceleratorW, TranslateMessage, WA_INACTIVE, WM_ACTIVATE,
-    WM_APP, WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_GETMINMAXINFO, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS,
-    WM_SETFONT, WM_SIZE, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE,
+    GWLP_ID, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, IDC_ARROW, IsChild,
+    IsDialogMessageW, IsWindowVisible, LoadCursorW, LoadIconW, MF_POPUP, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWDEFAULT, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+    SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetWindowPos, SetWindowTextW, ShowWindow,
+    TranslateAcceleratorW, TranslateMessage, WA_INACTIVE, WINDOWPLACEMENT, WM_ACTIVATE, WM_APP, WM_COMMAND, WM_DESTROY,
+    WM_DPICHANGED, WM_ENDSESSION, WM_GETMINMAXINFO, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS, WM_SETFONT,
+    WM_SIZE, WNDCLASSEXW, WPF_RESTORETOMAXIMIZED, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE,
     WS_OVERLAPPEDWINDOW,
 };
 use windows_sys::core::{PCWSTR, w};
 
 use super::draw::{Area, Canvas, Font};
+use super::settings::Placement;
 use super::{dialogs, list, wide};
 use crate::view::find::Query;
 
@@ -82,6 +84,8 @@ thread_local! {
     static HANDLER: RefCell<Option<Rc<dyn Handler>>> = const { RefCell::new(None) };
     /// The control to give the keyboard back to when the window becomes active again.
     static LAST_FOCUS: Cell<HWND> = const { Cell::new(null_mut()) };
+    /// The window was maximized when it was last closed.
+    static OPEN_MAXIMIZED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn handler() -> Option<Rc<dyn Handler>> {
@@ -248,7 +252,8 @@ pub struct Shortcut {
 const MAIN_CLASS: PCWSTR = w!("FastRammap");
 const PANEL_CLASS: PCWSTR = w!("FastRammapPanel");
 
-/// Creates the main window, hidden. `size` is for a display at 100%.
+/// Creates the main window, hidden, where it was last time. `size` is for the first time, on a
+/// display at 100%.
 pub fn create_main(title: &str, size: (i32, i32), menus: &[(&str, &[MenuItem])]) -> Option<Window> {
     // The first icon in the program's resources.
     const ICON: PCWSTR = 1 as PCWSTR;
@@ -290,8 +295,54 @@ pub fn create_main(title: &str, size: (i32, i32), menus: &[(&str, &[MenuItem])])
     if window.is_null() {
         return None;
     }
-    set_first_size(window, size);
+    match Placement::load().filter(|placement| can_be_reached(placement.area)) {
+        Some(Placement { area, maximized }) => {
+            // Going to a display with another scale can change the size, so set it again there.
+            Window(window).place(area);
+            Window(window).place(area);
+            OPEN_MAXIMIZED.set(maximized);
+        }
+        None => set_first_size(window, size),
+    }
     Some(Window(window))
+}
+
+/// Whether part of the title bar would be on a display. The one it was on may be gone.
+fn can_be_reached(Area { x, y, width, height }: Area) -> bool {
+    const TITLE_BAR: i32 = 24;
+    let title = RECT { left: x, top: y, right: x + width, bottom: y + height.min(TITLE_BAR) };
+    // SAFETY: `title` is a live local.
+    !unsafe { MonitorFromRect(&title, MONITOR_DEFAULTTONULL) }.is_null()
+}
+
+/// Where the window is, for the next time it is opened.
+fn placement(window: HWND) -> Option<Placement> {
+    let mut state = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    let mut rect = RECT::default();
+    let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: the structures are live locals, and those that must state their size do.
+    unsafe {
+        if GetWindowPlacement(window, &mut state) == 0 || GetWindowRect(window, &mut rect) == 0 {
+            return None;
+        }
+        GetMonitorInfoW(MonitorFromRect(&state.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mut monitor);
+    }
+    let minimized = state.showCmd == SW_SHOWMINIMIZED as u32;
+    let maximized = state.showCmd == SW_SHOWMAXIMIZED as u32 || minimized && state.flags & WPF_RESTORETOMAXIMIZED != 0;
+    if minimized || maximized {
+        // This one is measured from the corner of the display that the taskbar leaves free.
+        let (right, down) = (monitor.rcWork.left - monitor.rcMonitor.left, monitor.rcWork.top - monitor.rcMonitor.top);
+        let RECT { left, top, right: end, bottom } = state.rcNormalPosition;
+        rect = RECT { left: left + right, top: top + down, right: end + right, bottom: bottom + down };
+    }
+    let area = Area { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top };
+    Some(Placement { area, maximized })
+}
+
+fn remember_placement(window: HWND) {
+    if let Some(placement) = placement(window) {
+        placement.save();
+    }
 }
 
 fn create_menu(menus: &[(&str, &[MenuItem])]) -> *mut c_void {
@@ -363,7 +414,7 @@ pub fn run(window: Window, handler: Rc<dyn Handler>, shortcuts: &[Shortcut]) {
     // Every message is passed on as it was received.
     unsafe {
         let keys = CreateAcceleratorTableW(keys.as_ptr(), keys.len() as i32);
-        ShowWindow(window.0, SW_SHOWDEFAULT);
+        ShowWindow(window.0, if OPEN_MAXIMIZED.get() { SW_SHOWMAXIMIZED } else { SW_SHOWDEFAULT });
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
             let handled = dialogs::find_dialog_takes(&message)
                 || TranslateAcceleratorW(window.0, keys, &message) != 0
@@ -434,7 +485,12 @@ unsafe extern "system" fn main_procedure(window: HWND, message: u32, wparam: WPA
                 }
             }
             WM_APP => handler.woken(),
-            WM_DESTROY => PostQuitMessage(0),
+            // Windows is shutting down and ends the program without closing the window.
+            WM_ENDSESSION if wparam != 0 => remember_placement(window),
+            WM_DESTROY => {
+                remember_placement(window);
+                PostQuitMessage(0);
+            }
             _ => {
                 if let Some(query) = dialogs::find_dialog_says(message, lparam) {
                     handler.find(&query);

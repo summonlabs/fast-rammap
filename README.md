@@ -6,6 +6,9 @@ every page of a 64 GB PC in about 0.13 seconds.
 
 It is one `.exe` for 64-bit Windows 10 and 11. There is nothing to install. It was tested on Windows 11, build 26300.
 
+The window opens where you last closed it. That position is all the program stores, in the registry under
+`HKEY_CURRENT_USER\Software\Fast RAMMap`.
+
 ![The Use Counts tab: memory by use and by list](docs/use-counts.png)
 
 ## Download
