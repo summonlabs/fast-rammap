@@ -1,6 +1,6 @@
 [package]
 name = "fast-rammap"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 rust-version = "1.88"
 description = "Shows how Windows is using physical memory, laid out like Sysinternals RAMMap, in a fraction of a second."

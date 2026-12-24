@@ -34,6 +34,8 @@ use crate::view::{Column, Key, Sort, Table, grouped};
 use worker::{Job, News, Worker};
 
 const TITLE: &str = "Fast RAMMap";
+/// The title bar of the window.
+const WINDOW_TITLE: &str = concat!("Fast RAMMap ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
@@ -261,7 +263,7 @@ pub fn show_usage() {
 
 impl App {
     fn create(worker: Worker, readings: u32) -> Option<Self> {
-        let window = window::create_main(TITLE, (1080, 720), &MENUS)?;
+        let window = window::create_main(WINDOW_TITLE, (1080, 720), &MENUS)?;
         let dpi = window.dpi();
         let tabs = Tabs::create(window, Tab::ALL.iter().map(|tab| tab.title()));
         let lists = Tab::ALL.map(|tab| List::create(window, tab.id(), tab.columns(), tab.first_sort().is_some()));
@@ -410,7 +412,7 @@ impl App {
                 News::Complete(files, time) => {
                     self.readings.set(self.readings.get() - 1);
                     let report = report(&files, time);
-                    self.window.set_text(TITLE);
+                    self.window.set_text(WINDOW_TITLE);
                     self.use_files(files);
                     if self.readings.get() == 0 {
                         self.status.set_left(&format!("{}{report}", self.note.take()));
@@ -429,7 +431,7 @@ impl App {
                 News::Opened(path, result) => match result {
                     Ok(files) => {
                         let name = path.file_name().unwrap_or_default().display();
-                        self.window.set_text(&format!("{name} - {TITLE}"));
+                        self.window.set_text(&format!("{name} - {WINDOW_TITLE}"));
                         self.use_files(files);
                         self.status.set_left("Showing a saved file. Press F5 to read this PC's memory.");
                     }
