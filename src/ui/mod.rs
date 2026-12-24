@@ -126,10 +126,12 @@ mod command {
     pub const ABOUT: u16 = 105;
     pub const NEXT_TAB: u16 = 106;
     pub const PREVIOUS_TAB: u16 = 107;
+    pub const EMPTY_ALL: u16 = 109;
     pub const EMPTY: u16 = 110;
 }
 
-/// The Empty menu in RAMMap's order, each with what the status bar calls it.
+/// The commands on the Empty menu in RAMMap's order, each with what the status bar calls it. Empty All
+/// runs them in this order too: the first three move pages to the standby list, which comes after.
 const EMPTY: [(Empty, &str, &str); 5] = [
     (Empty::WorkingSets, "Empty &Working Sets", "working sets"),
     (Empty::SystemWorkingSet, "Empty &System Working Set", "system working set"),
@@ -155,6 +157,8 @@ const MENUS: [(&str, &[MenuItem]); 3] = [
     (
         "&Empty",
         &[
+            MenuItem::Command(command::EMPTY_ALL, "Empty &All"),
+            MenuItem::Line,
             MenuItem::Command(command::EMPTY, EMPTY[0].1),
             MenuItem::Command(command::EMPTY + 1, EMPTY[1].1),
             MenuItem::Command(command::EMPTY + 2, EMPTY[2].1),
@@ -416,7 +420,7 @@ impl App {
                     self.readings.set(self.readings.get() - 1);
                     self.show_read_error(status);
                 }
-                News::Emptied(what, result) => self.show_emptied(what, result),
+                News::Emptied(what, refused) => self.show_emptied(&what, &refused),
                 News::Found(table, query, row) => self.show_found(&table, &query, row),
                 News::Saved(path, result) => match result {
                     Ok(()) => self.status.set_left(&format!("Saved as {}", path.display())),
@@ -463,23 +467,22 @@ impl App {
         }
     }
 
-    fn empty(&self, what: Empty) {
+    fn empty(&self, what: Vec<Empty>) {
         self.readings.set(self.readings.get() + 1);
-        self.status.set_left(&format!("Emptying the {}...", empty_name(what)));
+        self.status.set_left(&format!("Emptying {}...", empty_name(&what)));
         self.worker.send(Job::Empty(what));
     }
 
-    fn show_emptied(&self, what: Empty, result: Result<(), Status>) {
-        let name = empty_name(what);
-        match result {
-            Ok(()) => {
-                self.note.replace(format!("Emptied the {name}. "));
-            }
-            Err(status) => {
-                let message = format!("Windows did not empty the {name}.\n\n{status}");
-                dialogs::show_error(self.window, TITLE, &message);
-            }
+    fn show_emptied(&self, what: &[Empty], refused: &[(Empty, Status)]) {
+        if refused.is_empty() {
+            self.note.replace(format!("Emptied {}. ", empty_name(what)));
+            return;
         }
+        let messages: Vec<String> = refused
+            .iter()
+            .map(|&(what, status)| format!("Windows did not empty {}.\n\n{status}", empty_name(&[what])))
+            .collect();
+        dialogs::show_error(self.window, TITLE, &messages.join("\n\n"));
     }
 
     // Files.
@@ -711,8 +714,11 @@ impl App {
     }
 }
 
-fn empty_name(what: Empty) -> &'static str {
-    EMPTY.iter().find(|entry| entry.0 == what).map_or("", |entry| entry.2)
+fn empty_name(what: &[Empty]) -> String {
+    match EMPTY.iter().find(|entry| what == [entry.0]) {
+        Some((.., name)) => format!("the {name}"),
+        None => "all five".to_owned(),
+    }
 }
 
 /// What the status bar says about a finished scan.
@@ -768,10 +774,11 @@ impl Handler for App {
             command::ABOUT => dialogs::show_information(self.window, &format!("About {TITLE}"), ABOUT),
             command::NEXT_TAB => self.move_tab(1),
             command::PREVIOUS_TAB => self.move_tab(TABS - 1),
+            command::EMPTY_ALL => self.empty(EMPTY.iter().map(|entry| entry.0).collect()),
             _ => {
                 let at = usize::from(command.wrapping_sub(command::EMPTY));
                 if let Some(&(what, ..)) = EMPTY.get(at) {
-                    self.empty(what);
+                    self.empty(vec![what]);
                 }
             }
         }
@@ -870,3 +877,14 @@ const ABOUT: &str = concat!(
      MemInfo by Pavel Yosifovich and Alex Ionescu, both under the MIT license. Saved files are \
      compressed with lz4_flex, also under the MIT license."
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_commands_have_names() {
+        assert_eq!(empty_name(&[Empty::StandbyList]), "the standby list");
+        assert_eq!(empty_name(&EMPTY.map(|entry| entry.0)), "all five");
+    }
+}

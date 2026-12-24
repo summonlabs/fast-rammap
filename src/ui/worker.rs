@@ -21,8 +21,8 @@ pub enum Job {
     Read {
         in_stages: bool,
     },
-    /// Runs a command from the Empty menu and then reads memory.
-    Empty(Empty),
+    /// Runs commands from the Empty menu, in this order, and then reads memory.
+    Empty(Vec<Empty>),
     Find {
         table: Arc<dyn Table>,
         columns: usize,
@@ -42,7 +42,8 @@ pub enum News {
     /// With the time the whole reading took.
     Complete(Files, Duration),
     ReadFailed(Status),
-    Emptied(Empty, Result<(), Status>),
+    /// The commands that were run, and those of them that Windows refused.
+    Emptied(Vec<Empty>, Vec<(Empty, Status)>),
     /// The row that was found, in the table that was searched.
     Found(Arc<dyn Table>, Query, Option<usize>),
     Saved(PathBuf, io::Result<()>),
@@ -96,7 +97,9 @@ fn run(job: Job, tell: &dyn Fn(News)) {
     match job {
         Job::Read { in_stages } => read(in_stages, tell),
         Job::Empty(what) => {
-            tell(News::Emptied(what, nt::empty(what)));
+            // One that fails does not keep the others from running.
+            let refused = what.iter().filter_map(|&what| Some((what, nt::empty(what).err()?))).collect();
+            tell(News::Emptied(what, refused));
             read(false, tell);
         }
         Job::Find { table, columns, query, from } => {

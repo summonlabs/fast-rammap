@@ -60,6 +60,7 @@ These commands only run when you pick them. Memory is read again afterwards.
 
 | Command | What Windows does |
 | --- | --- |
+| Empty All | Runs all of the commands below, from top to bottom |
 | Empty Working Sets | Takes pages away from all processes. They get them back as they use them. |
 | Empty System Working Set | Does the same for the system file cache |
 | Empty Modified Page List | Writes changed pages to disk |
